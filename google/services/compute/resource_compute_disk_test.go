@@ -1038,6 +1038,58 @@ func TestAccComputeDisk_pdExtremeImplicitProvisionedIops(t *testing.T) {
 	})
 }
 
+func TestAccComputeDisk_resourcePolicies(t *testing.T) {
+	t.Parallel()
+
+	diskName := fmt.Sprintf("tf-test-%s", acctest.RandString(t, 10))
+	policyName := fmt.Sprintf("tf-test-policy-%s", acctest.RandString(t, 10))
+
+	acctest.VcrTest(t, resource.TestCase{
+		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
+		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccComputeDisk_resourcePolicies(diskName, policyName),
+			},
+			{
+				ResourceName:      "google_compute_disk.foobar",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
+func TestAccComputeDisk_updateResourcePolicies(t *testing.T) {
+	t.Parallel()
+
+	diskName := fmt.Sprintf("tf-test-%s", acctest.RandString(t, 10))
+	policyName := fmt.Sprintf("tf-test-policy-%s", acctest.RandString(t, 10))
+
+	acctest.VcrTest(t, resource.TestCase{
+		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
+		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccComputeDisk_resourcePolicies(diskName, policyName),
+			},
+			{
+				ResourceName:      "google_compute_disk.foobar",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+			{
+				Config: testAccComputeDisk_updateResourcePolicies(diskName, policyName),
+			},
+			{
+				ResourceName:      "google_compute_disk.foobar",
+				ImportState:       true,
+				ImportStateVerify: true,
+			},
+		},
+	})
+}
+
 func testAccCheckComputeDiskExists(t *testing.T, n, p string, disk *map[string]interface{}) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
 		rs, ok := s.RootModule().Resources[n]
@@ -1271,11 +1323,19 @@ func TestAccComputeDisk_sourceInstantSnapshot(t *testing.T) {
 		CheckDestroy:             testAccCheckComputeDiskDestroyProducer(t),
 		Steps: []resource.TestStep{
 			{
-				Config: testAccComputeDisk_sourceInstantSnapshot(context),
+				Config: testAccComputeDisk_sourceInstantSnapshotPartial(context),
 				Check: resource.ComposeTestCheckFunc(
 					testAccCheckComputeDiskExists(
 						t, "google_compute_disk.foobar", envvar.GetTestProjectFromEnv(), &disk),
 				),
+			},
+			{
+				Config: testAccComputeDisk_sourceInstantSnapshot(context),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction("google_compute_disk.foobar", plancheck.ResourceActionNoop),
+					},
+				},
 			},
 		},
 	})
@@ -1661,6 +1721,68 @@ resource "google_compute_disk" "foobar" {
   size = 1
 }
 `, diskName)
+}
+
+func testAccComputeDisk_resourcePolicies(diskName, policyName string) string {
+	return fmt.Sprintf(`
+data "google_compute_image" "my_image" {
+  family  = "debian-13"
+  project = "debian-cloud"
+}
+
+resource "google_compute_resource_policy" "foo" {
+  name     = "%s"
+  region   = "us-central1"
+  snapshot_schedule_policy {
+    schedule {
+      daily_schedule {
+        days_in_cycle = 1
+        start_time    = "04:00"
+      }
+    }
+  }
+}
+
+resource "google_compute_disk" "foobar" {
+  name     = "%s"
+  image    = data.google_compute_image.my_image.self_link
+  size     = 50
+  type     = "pd-ssd"
+  zone     = "us-central1-a"
+  resource_policies = [google_compute_resource_policy.foo.self_link]
+}
+`, policyName, diskName)
+}
+
+func testAccComputeDisk_updateResourcePolicies(diskName, policyName string) string {
+	return fmt.Sprintf(`
+data "google_compute_image" "my_image" {
+  family  = "debian-13"
+  project = "debian-cloud"
+}
+
+resource "google_compute_resource_policy" "foo" {
+  name     = "%s"
+  region   = "us-central1"
+  snapshot_schedule_policy {
+    schedule {
+      daily_schedule {
+        days_in_cycle = 1
+        start_time    = "05:00"
+      }
+    }
+  }
+}
+
+resource "google_compute_disk" "foobar" {
+  name     = "%s"
+  image    = data.google_compute_image.my_image.self_link
+  size     = 50
+  type     = "pd-ssd"
+  zone     = "us-central1-a"
+  resource_policies = [google_compute_resource_policy.foo.self_link]
+}
+`, policyName, diskName)
 }
 
 func testAccComputeDisk_diskClone(diskName, refSelector string) string {
@@ -2280,6 +2402,31 @@ resource "google_compute_disk" "foobar" {
 	size = 10
 	zone = "us-central1-a"
 	architecture = "%{architecture}"
+}
+`, context)
+}
+
+func testAccComputeDisk_sourceInstantSnapshotPartial(context map[string]interface{}) string {
+	return acctest.Nprintf(`
+resource "google_compute_disk" "to-snapshot" {
+	name = "tf-test-disk-1-%{random_suffix}"
+	type = "pd-ssd"
+	size = 10
+	zone = "us-central1-a"
+}
+
+resource "google_compute_instant_snapshot" "test" {
+	name = "tf-test-instant-snapshot-%{random_suffix}"
+	zone = "us-central1-a"
+	source_disk = google_compute_disk.to-snapshot.id
+}
+
+resource "google_compute_disk" "foobar" {
+	name = "tf-test-disk-2-%{random_suffix}"
+	type = "pd-ssd"
+	size = 10
+	zone = "us-central1-a"
+	source_instant_snapshot = "zones/${google_compute_instant_snapshot.test.zone}/instantSnapshots/${google_compute_instant_snapshot.test.name}"
 }
 `, context)
 }

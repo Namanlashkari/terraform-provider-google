@@ -73,6 +73,7 @@ fields:
     - api_field: notificationConfig.messageFormat
     - api_field: notificationConfig.topic
     - api_field: securitySettings
+    - api_field: sttConfig.alternativeLanguageCodes
     - api_field: sttConfig.audioEncoding
     - api_field: sttConfig.enableWordInfo
     - api_field: sttConfig.geminiAsrConfig.endOfSpeechSensitivity
@@ -82,6 +83,7 @@ fields:
     - api_field: sttConfig.geminiAsrConfig.startOfSpeechSensitivity
     - api_field: sttConfig.languageCode
     - api_field: sttConfig.model
+    - api_field: sttConfig.profanityFilter
     - api_field: sttConfig.sampleRateHertz
     - api_field: sttConfig.speechModelVariant
     - api_field: sttConfig.useGeminiAsr

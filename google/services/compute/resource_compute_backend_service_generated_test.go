@@ -67,7 +67,7 @@ func TestAccComputeBackendService_backendServiceBasicExample(t *testing.T) {
 		"random_suffix":        randomSuffix,
 	}
 
-	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", "2026-11-01")
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", compute.ComputeBackendServiceApiVersion)
 
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
@@ -122,7 +122,7 @@ func TestAccComputeBackendService_backendServiceExternalIapExample(t *testing.T)
 		"random_suffix":        randomSuffix,
 	}
 
-	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", "2026-11-01")
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", compute.ComputeBackendServiceApiVersion)
 
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
@@ -174,7 +174,7 @@ func TestAccComputeBackendService_backendServiceCacheSimpleExample(t *testing.T)
 		"random_suffix":        randomSuffix,
 	}
 
-	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", "2026-11-01")
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", compute.ComputeBackendServiceApiVersion)
 
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
@@ -233,7 +233,7 @@ func TestAccComputeBackendService_backendServiceCacheIncludeHttpHeadersExample(t
 		"random_suffix":        randomSuffix,
 	}
 
-	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", "2026-11-01")
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", compute.ComputeBackendServiceApiVersion)
 
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
@@ -287,7 +287,7 @@ func TestAccComputeBackendService_backendServiceCacheIncludeNamedCookiesExample(
 		"random_suffix":        randomSuffix,
 	}
 
-	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", "2026-11-01")
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", compute.ComputeBackendServiceApiVersion)
 
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
@@ -345,7 +345,7 @@ func TestAccComputeBackendService_backendServiceCacheExample(t *testing.T) {
 		"random_suffix":        randomSuffix,
 	}
 
-	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", "2026-11-01")
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", compute.ComputeBackendServiceApiVersion)
 
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
@@ -410,7 +410,7 @@ func TestAccComputeBackendService_backendServiceCacheBypassCacheOnRequestHeaders
 		"random_suffix":        randomSuffix,
 	}
 
-	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", "2026-11-01")
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", compute.ComputeBackendServiceApiVersion)
 
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
@@ -472,6 +472,126 @@ resource "google_compute_health_check" "default" {
 `, context)
 }
 
+func TestAccComputeBackendService_backendServiceInFlightExample(t *testing.T) {
+	t.Parallel()
+
+	randomSuffix := acctest.RandString(t, 10)
+
+	context := map[string]interface{}{
+		"backend_service_name":   "tf-test-backend-service" + randomSuffix,
+		"health_check_name":      "tf-test-health-check" + randomSuffix,
+		"igm_name":               "tf-test-instance-group-manager" + randomSuffix,
+		"instance_template_name": "tf-test-instance-template" + randomSuffix,
+		"network_name":           "tf-test-custom-vpc" + randomSuffix,
+		"subnetwork_name":        "tf-test-custom-subnet" + randomSuffix,
+		"random_suffix":          randomSuffix,
+	}
+
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", compute.ComputeBackendServiceApiVersion)
+
+	acctest.VcrTest(t, resource.TestCase{
+		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
+		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories(t),
+		CheckDestroy:             testAccCheckComputeBackendServiceDestroyProducer(t),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccComputeBackendService_backendServiceInFlightExample(context),
+			},
+			{
+				ResourceName:            "google_compute_backend_service.default",
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"iap.0.oauth2_client_id", "iap.0.oauth2_client_id_wo", "iap.0.oauth2_client_id_wo_version", "iap.0.oauth2_client_secret", "iap.0.oauth2_client_secret_wo", "iap.0.oauth2_client_secret_wo_version", "params", "security_settings.0.aws_v4_authentication.0.access_key"},
+			},
+			{
+				ResourceName:       "google_compute_backend_service.default",
+				ImportState:        true,
+				ExpectNonEmptyPlan: true,
+				ImportStateKind:    resource.ImportBlockWithResourceIdentity,
+			},
+		},
+	})
+}
+
+func testAccComputeBackendService_backendServiceInFlightExample(context map[string]interface{}) string {
+	return acctest.Nprintf(`
+resource "google_compute_network" "custom" {
+  name                    = "%{network_name}"
+  auto_create_subnetworks = false
+}
+
+resource "google_compute_subnetwork" "default" {
+  name          = "%{subnetwork_name}"
+  ip_cidr_range = "10.0.0.0/24"
+  region        = "us-central1"
+  network       = google_compute_network.custom.id
+}
+
+resource "google_compute_instance_template" "default" {
+  name                  = "%{instance_template_name}"
+  machine_type          = "e2-micro"
+
+  disk {
+    source_image = "debian-cloud/debian-13"
+    auto_delete  = true
+    boot         = true
+  }
+
+  network_interface {
+    network    = google_compute_network.custom.id
+    subnetwork = google_compute_subnetwork.default.id
+  }
+
+  metadata = {
+    startup-script = <<-EOT
+      #!/bin/bash
+      echo "Hello World from MIG VM" > /var/www/html/index.html
+      apt-get update -y
+      apt-get install -y apache2
+      systemctl start apache2
+    EOT
+  }
+}
+
+resource "google_compute_region_instance_group_manager" "foobar" {
+  name               = "%{igm_name}"
+  base_instance_name = "vm"
+  region             = "us-central1"
+
+  version {
+    instance_template = google_compute_instance_template.default.id
+  }
+
+  target_size = 1
+}
+
+resource "google_compute_backend_service" "default" {
+  name                  = "%{backend_service_name}"
+  description           = "Hello World 1234"
+  port_name             = "http"
+  protocol              = "TCP"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+
+  backend {
+    group                  = google_compute_region_instance_group_manager.foobar.instance_group
+    balancing_mode         = "IN_FLIGHT"
+    max_in_flight_requests = 1000
+    traffic_duration       = "LONG"
+  }
+
+  health_checks = [google_compute_health_check.default.self_link]
+}
+
+resource "google_compute_health_check" "default" {
+  name = "%{health_check_name}"
+
+  http_health_check {
+    port = 80
+  }
+}
+`, context)
+}
+
 func TestAccComputeBackendService_backendServiceExternalManagedExample(t *testing.T) {
 	t.Parallel()
 
@@ -483,7 +603,7 @@ func TestAccComputeBackendService_backendServiceExternalManagedExample(t *testin
 		"random_suffix":        randomSuffix,
 	}
 
-	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", "2026-11-01")
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", compute.ComputeBackendServiceApiVersion)
 
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
@@ -537,7 +657,7 @@ func TestAccComputeBackendService_backendServiceIpAddressSelectionPolicyExample(
 		"random_suffix":        randomSuffix,
 	}
 
-	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", "2026-11-01")
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", compute.ComputeBackendServiceApiVersion)
 
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
@@ -586,7 +706,7 @@ func TestAccComputeBackendService_backendServiceCustomMetricsExample(t *testing.
 		"random_suffix":        randomSuffix,
 	}
 
-	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", "2026-11-01")
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", compute.ComputeBackendServiceApiVersion)
 
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
@@ -684,7 +804,7 @@ func TestAccComputeBackendService_backendServiceTlsSettingsExample(t *testing.T)
 		"random_suffix":        randomSuffix,
 	}
 
-	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", "2026-11-01")
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", compute.ComputeBackendServiceApiVersion)
 
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
@@ -762,7 +882,7 @@ func TestAccComputeBackendService_backendServiceIdentityExample(t *testing.T) {
 		"random_suffix":        randomSuffix,
 	}
 
-	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", "2026-11-01")
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", compute.ComputeBackendServiceApiVersion)
 
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
@@ -840,7 +960,7 @@ func TestAccComputeBackendService_backendServiceDynamicForwardingExample(t *test
 		"random_suffix":        randomSuffix,
 	}
 
-	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", "2026-11-01")
+	acctest.AssertRequestApiVersion(t, "projects/{{project}}/global/backendServices", compute.ComputeBackendServiceApiVersion)
 
 	acctest.VcrTest(t, resource.TestCase{
 		PreCheck:                 func() { acctest.AccTestPreCheck(t) },
@@ -908,7 +1028,7 @@ func testAccCheckComputeBackendServiceDestroyProducer(t *testing.T) func(s *terr
 				Project:    billingProject,
 				RawURL:     url,
 				UserAgent:  config.UserAgent,
-				ApiVersion: "2026-11-01",
+				ApiVersion: compute.ComputeBackendServiceApiVersion,
 			})
 			if err == nil {
 				return fmt.Errorf("ComputeBackendService still exists at %s", url)
